@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 
 from app.database import COLECOES, get_client, get_db
+from app.routers import deputados, despesas, eventos, partidos, proposicoes
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("api_camara")
@@ -16,6 +17,12 @@ app = FastAPI(
     description="API didática independente da Câmara dos Deputados.",
 )
 
+# CRUD de cada coleção (Pessoa 2). Os routers da Pessoa 3 entram aqui também.
+app.include_router(partidos.router)
+app.include_router(deputados.router)
+app.include_router(despesas.router)
+app.include_router(proposicoes.router)
+app.include_router(eventos.router)
 
 
 @app.exception_handler(PyMongoError)
