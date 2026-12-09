@@ -6,7 +6,16 @@ from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 
 from app.database import COLECOES, get_client, get_db
-from app.routers import deputados, despesas, eventos, partidos, proposicoes
+from app.routers import (
+    consultas,
+    deputados,
+    despesas,
+    estatisticas,
+    eventos,
+    graficos,
+    partidos,
+    proposicoes,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("api_camara")
@@ -23,6 +32,11 @@ app.include_router(deputados.router)
 app.include_router(despesas.router)
 app.include_router(proposicoes.router)
 app.include_router(eventos.router)
+
+# Consultas, estatísticas e gráficos (Pessoa 3).
+app.include_router(consultas.router)
+app.include_router(estatisticas.router)
+app.include_router(graficos.router)
 
 
 @app.exception_handler(PyMongoError)

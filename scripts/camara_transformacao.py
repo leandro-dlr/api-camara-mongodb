@@ -110,6 +110,14 @@ def transformar_despesa(r: dict, deputado: int, ocorrencia: int = 0) -> dict:
         "ano", "mes", "codDocumento", "numDocumento", "parcela", "codLote",
         "tipoDespesa", "valorDocumento", "valorLiquido")] + [ocorrencia]
     resumo = hashlib.sha1("|".join(map(str, partes)).encode()).hexdigest()[:16]
+    documento = centavos(r.get("valorDocumento"))
+    glosa = centavos(r.get("valorGlosa")) or 0
+    liquido = centavos(r.get("valorLiquido"))
+    # A API devolve muitas despesas com o valor líquido de sinal trocado
+    # (ex.: documento 35000.0, glosa 0.0, líquido -35000.0). Pela definição,
+    # líquido = documento - glosa, então o valor é recalculado a partir dos outros dois.
+    if documento is not None:
+        liquido = documento - glosa
     return {
         "_id": identificador("despesa", f"{deputado}_{resumo}"),
         "origem": "camara",
@@ -120,9 +128,9 @@ def transformar_despesa(r: dict, deputado: int, ocorrencia: int = 0) -> dict:
         "tipo_documento": texto(r.get("tipoDocumento")),
         "numero_documento": texto(r.get("numDocumento")),
         "data_documento": data_iso(r.get("dataDocumento")),
-        "valor_documento_centavos": centavos(r.get("valorDocumento")),
+        "valor_documento_centavos": documento,
         "valor_glosa_centavos": centavos(r.get("valorGlosa")),
-        "valor_liquido_centavos": centavos(r.get("valorLiquido")),
+        "valor_liquido_centavos": liquido,
         "fornecedor": texto(r.get("nomeFornecedor")),
         "cnpj_fornecedor": so_cnpj(r.get("cnpjCpfFornecedor")),
         "url_documento": texto(r.get("urlDocumento")),
