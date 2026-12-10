@@ -1,7 +1,7 @@
 """Conexão ao MongoDB local ou ao MongoDB Atlas."""
 from functools import lru_cache
 
-from pymongo import ASCENDING, MongoClient
+from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.database import Database
 
 from app.config import mongo_db_name, mongo_uri
@@ -33,6 +33,9 @@ def criar_indices(db: Database) -> None:
             [("deputado_id", ASCENDING), ("data_documento", ASCENDING)],
             [("ano", ASCENDING), ("mes", ASCENDING)],
             [("tipo_despesa", ASCENDING)],
+            # Pessoa 3: despesas de um deputado ordenadas das maiores para as menores
+            # (GET /consultas/despesas?deputado_id=...&ordenar=valor_liquido_centavos).
+            [("deputado_id", ASCENDING), ("valor_liquido_centavos", DESCENDING)],
         ],
         "proposicoes": [
             [("autores_ids", ASCENDING)],
@@ -43,6 +46,8 @@ def criar_indices(db: Database) -> None:
             [("participantes_ids", ASCENDING)],
             [("data_inicio", ASCENDING)],
             [("tipo", ASCENDING)],
+            # Pessoa 3: eventos de um órgão (GET /consultas/eventos?orgao=...).
+            [("orgaos.sigla", ASCENDING)],
         ],
     }.items():
         for index in indexes:
