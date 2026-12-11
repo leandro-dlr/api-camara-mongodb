@@ -53,3 +53,21 @@ def exigir_existentes(colecao: str, ids, rotulo: str) -> None:
 def exigir_campos(dados: dict) -> None:
     if not dados:
         raise HTTPException(status_code=400, detail="Nenhum campo para atualizar")
+
+
+def exigir_registro_manual(colecao: str, id: str, rotulo: str) -> dict:
+    """Só registros criados pela API (origem 'manual') podem ser alterados ou apagados.
+
+    Os dados importados da Câmara são somente leitura (erro 403) e só mudam pela reimportação.
+    """
+    doc = buscar_ou_404(colecao, id, rotulo)
+    if doc.get("origem") != "manual":
+        logger.warning("Tentativa de alterar registro importado: %s/%s", colecao, id)
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Dados importados da Câmara são somente leitura. "
+                "Só é possível alterar ou apagar registros criados pela API (origem 'manual')."
+            ),
+        )
+    return doc

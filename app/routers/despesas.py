@@ -8,6 +8,7 @@ from app.utils import (
     buscar_ou_404,
     exigir_campos,
     exigir_existentes,
+    exigir_registro_manual,
     novo_id,
     validar_id,
 )
@@ -34,7 +35,7 @@ def criar(despesa: DespesaCriar):
 
 @router.get("/")
 def listar(skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
-    return list(colecao().find().skip(skip).limit(limit))
+    return list(colecao().find().sort("_id", 1).skip(skip).limit(limit))
 
 
 @router.get("/{id}")
@@ -45,10 +46,11 @@ def buscar(id: str):
 @router.put("/{id}")
 def atualizar(id: str, despesa: DespesaAtualizar):
     id = validar_id(id, PREFIXO)
+    exigir_registro_manual(COLECAO, id, ROTULO)
     dados = despesa.model_dump(exclude_none=True)
     exigir_campos(dados)
     exigir_existentes("deputados", [dados.get("deputado_id")], "Deputado")
-    if colecao().update_one({"_id": id}, {"$set": dados}).matched_count == 0:
+    if colecao().update_one({"_id": id, "origem": "manual"}, {"$set": dados}).matched_count == 0:
         raise HTTPException(status_code=404, detail=f"{ROTULO} não encontrada")
     logger.info("%s atualizada: %s (%s)", ROTULO, id, ", ".join(dados))
     return colecao().find_one({"_id": id})
@@ -57,6 +59,7 @@ def atualizar(id: str, despesa: DespesaAtualizar):
 @router.delete("/{id}", status_code=204)
 def deletar(id: str):
     id = validar_id(id, PREFIXO)
-    if colecao().delete_one({"_id": id}).deleted_count == 0:
+    exigir_registro_manual(COLECAO, id, ROTULO)
+    if colecao().delete_one({"_id": id, "origem": "manual"}).deleted_count == 0:
         raise HTTPException(status_code=404, detail=f"{ROTULO} não encontrada")
     logger.info("%s removida: %s", ROTULO, id)

@@ -46,14 +46,16 @@ Autores de outros estados aparecem em `autores_ids` mesmo sem documento em `depu
 - CPF, e-mail, telefone e data de nascimento não são importados; do fornecedor, só CNPJ.
 - Deputados repetidos na listagem são unificados.
 - Reimportar não duplica: usa upsert; nas despesas, troca apenas os registros oficiais.
-  Alterações manuais em documentos com `origem: camara` são sobrescritas.
+  Documentos com `origem: camara` só mudam pela reimportação: a API os trata como somente leitura.
 
 ## Organização
 
     app/config.py        variáveis de ambiente
     app/database.py      conexão, coleções e índices
     app/main.py          aplicação FastAPI (/, /health)
-    app/routers/         rotas
+    app/schemas.py       modelos Pydantic (validação do que a API recebe)
+    app/utils.py         validação de IDs, buscas, referências e regra de somente leitura
+    app/routers/         CRUD de cada coleção (partidos, deputados, despesas, proposições, eventos)
     scripts/camara_api.py            coleta (paginação, novas tentativas, cache)
     scripts/camara_transformacao.py  limpeza e transformação
     scripts/importar_dados.py        carga no MongoDB
@@ -64,6 +66,7 @@ Autores de outros estados aparecem em `autores_ids` mesmo sem documento em `depu
     app/routers/estatisticas.py      rotas /estatisticas
     app/routers/graficos.py          rotas /graficos
     scripts/exemplos_consultas.py    gera docs/exemplos_consultas.md e docs/graficos/
+    tests/                           testes das consultas, do CRUD e da transformação
 
 Tecnologias: Python 3.10+, FastAPI, PyMongo, MongoDB, python-dotenv, matplotlib.
 
@@ -80,6 +83,44 @@ Pré-requisito: MongoDB local em execução ou um cluster no MongoDB Atlas.
     uvicorn app.main:app --reload
 
 Acesse http://127.0.0.1:8000/docs. A rota `/health` mostra a quantidade de documentos por coleção.
+
+## CRUD (`/partidos`, `/deputados`, `/despesas`, `/proposicoes`, `/eventos`)
+
+Todas as cinco coleções têm as mesmas rotas:
+
+| Método | Rota | O que faz | Códigos |
+|---|---|---|---|
+| `POST` | `/{colecao}/` | cria um registro (`insert_one`) | 201, 400, 422 |
+| `GET` | `/{colecao}/` | lista com `skip` e `limit`, ordenada por `_id` (`find`) | 200 |
+| `GET` | `/{colecao}/{id}` | consulta um registro (`find_one`) | 200, 400, 404 |
+| `PUT` | `/{colecao}/{id}` | altera só os campos enviados (`update_one`) | 200, 400, 403, 404, 422 |
+| `DELETE` | `/{colecao}/{id}` | remove o registro (`delete_one`) | 204, 400, 403, 404, 409 |
+
+Regras:
+
+- **Registros criados pela API** recebem `_id` no formato `manual_<tipo>_<12 caracteres>` e `origem: "manual"`.
+- **Registros importados da Câmara são somente leitura** (como no projeto do professor): `PUT` e `DELETE`
+  devolvem **403**. Só os criados pela API podem ser alterados ou apagados, e a reimportação não os apaga.
+- **Referências são validadas** antes de gravar: partido, deputado, autores e participantes precisam existir (400).
+- **Exclusão bloqueada (409)** quando o registro ainda é usado: um partido com deputados, ou um deputado com
+  despesas, autoria de proposições ou participação em eventos. Remova ou altere esses registros antes.
+- **`update_many`**: `sigla_partido` é uma cópia da sigla guardada em cada deputado. Ao mudar a `sigla` de um
+  partido (`PUT /partidos/{id}`), um único `update_many` atualiza todos os deputados desse partido.
+  A resposta informa quantos foram alterados em `deputados_atualizados`.
+- IDs fora do padrão (`camara_deputado_123` ou `manual_deputado_abc123`) devolvem 400.
+
+### Métodos de persistência usados
+
+| Método | Onde |
+|---|---|
+| `insert_one` | `POST` das cinco coleções |
+| `insert_many` | importação das despesas (`scripts/importar_dados.py`) |
+| `find` / `find_one` | listagens, consultas e `GET` por ID |
+| `update_one` | `PUT` das cinco coleções |
+| `update_many` | `PUT /partidos/{id}`, ao mudar a sigla |
+| `delete_one` | `DELETE` das cinco coleções |
+| `delete_many` | importação, ao substituir as despesas oficiais de um deputado |
+| `aggregate` | `/estatisticas` e `/graficos` |
 
 ## Consultas, estatísticas e gráficos
 
@@ -168,9 +209,5 @@ a requisição e o resultado de cada uma, a comparação dos índices e os gráf
 
 Os testes usam um banco separado (`camara_deputados_teste`) com dados fictícios, criado e
 apagado a cada execução. Se o MongoDB não estiver ligado, eles são pulados.
-
-## Para as próximas etapas
-
-- Registros criados pela API devem ter `_id` próprio (ex.: `local_<uuid>`) e `origem: "manual"`.
-- Somar valores em centavos e dividir por 100 só na resposta.
-- Registrar os routers em `app/main.py`.
+`tests/test_consultas.py` cobre consultas, estatísticas e gráficos; `tests/test_crud.py` cobre o CRUD,
+a regra de somente leitura, o `update_many` e as exclusões bloqueadas.
